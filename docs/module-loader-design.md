@@ -9,7 +9,10 @@ state at the time of each earlier phase.
 - Runtime loading, initialization, command dispatch, listing, and restricted
   unloading are implemented for the strict ELF64 RISC-V ET_REL subset. The
   versioned interface in current source is `module_api_v2`; `hello`,
-  `sysmon`, `procmon`, and `klogger` are separate filesystem objects.
+  `sysmon`, `procmon`, `klogger`, and `memmon` are separate filesystem
+  objects. MEMMON reports total, allocated, and free allocator pages and the
+  allocated-page delta from its prior invocation through the existing system
+  snapshot API; it does not instrument individual allocations. MEMMON reports total, allocated, and free allocator pages and the allocated-page delta from its prior invocation through the existing system snapshot API; it does not instrument individual allocations.
 - Modules require `MODULES=1` and one hart. Secondary harts are parked in
   M-mode in that build. No SMP module execution or remote fence/shootdown is
   supported. Module code is privileged and is not sandboxed.

@@ -96,6 +96,26 @@ try:
         raise RuntimeError("sysmon returned invalid allocator statistics")
     command("modctl unload sysmon", ("sysmon: exit", "module sysmon unloaded"))
 
+    command("modctl load memmon.o",
+            ("memmon: initialized", "module memmon loaded"))
+    memmon = command("modctl run memmon",
+                     ("memmon total_pages=", "memmon allocated_pages=",
+                      "memmon free_pages=", "memmon allocated_change=baseline"))
+    if "memmon total_pages=0" in memmon or "memmon allocated_pages=0" in memmon:
+        raise RuntimeError("memmon returned invalid memory statistics")
+    command("modctl load hello.o", ("module hello loaded",))
+    increase = command("modctl run memmon",
+                       ("memmon allocated_increase_pages=",))
+    if "memmon allocated_increase_pages=0" in increase:
+        raise RuntimeError("memmon did not observe the loaded module pages")
+    command("modctl unload hello", ("module hello unloaded",))
+    decrease = command("modctl run memmon",
+                       ("memmon allocated_decrease_pages=",))
+    if "memmon allocated_decrease_pages=0" in decrease:
+        raise RuntimeError("memmon did not observe the freed module pages")
+    command("modctl unload memmon",
+            ("memmon: exit", "module memmon unloaded"))
+
     command("modctl load procmon.o",
             ("procmon: initialized", "module procmon loaded"))
     procmon = command("modctl run procmon",
@@ -144,11 +164,13 @@ try:
     command("modctl load sysmon.o", ("module sysmon loaded",))
     command("modctl load procmon.o", ("module procmon loaded",))
     command("modctl load klogger.o", ("module klogger loaded",))
+    command("modctl load memmon.o", ("module memmon loaded",))
     command("modctl list", ("sysmon state=live", "procmon state=live",
-                            "klogger state=live"))
+                            "klogger state=live", "memmon state=live"))
     command("modctl unload sysmon", ("module sysmon unloaded",))
     command("modctl unload procmon", ("module procmon unloaded",))
     command("modctl unload klogger", ("module klogger unloaded",))
+    command("modctl unload memmon", ("module memmon unloaded",))
     command("modctl list", ("no modules loaded",))
     print("all runtime module checks passed on one QEMU hart")
 finally:

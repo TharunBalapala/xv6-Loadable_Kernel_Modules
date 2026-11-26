@@ -52,8 +52,9 @@ LOADABLE KERNEL MODULE DEMO
 ============================
 
 This xv6 project includes a restricted runtime ELF64 RISC-V ET_REL loader and
-the `hello`, `sysmon`, `procmon`, and `klogger` modules. Module execution
-is supported only with one QEMU hart. Modules execute as privileged kernel code;
+the `hello`, `sysmon`, `procmon`, `klogger`, and `memmon` modules. Module
+execution is supported only with one QEMU hart. Modules execute as privileged
+kernel code;
 they are not sandboxed.
 
 Build and boot the production module configuration:
@@ -65,6 +66,8 @@ At the xv6 shell, try:
 
     modctl load sysmon.o
     modctl run sysmon
+    modctl load memmon.o
+    modctl run memmon
     modctl load procmon.o
     modctl run procmon
     modctl load klogger.o
@@ -75,6 +78,7 @@ At the xv6 shell, try:
     modctl unload sysmon
     modctl unload procmon
     modctl unload klogger
+    modctl unload memmon
 
 The module objects are separate files installed in `fs.img`; they are not
 linked into `kernel/kernel`. `modctl` supports `load file.o`, `run name
@@ -92,5 +96,7 @@ The host ELF validation suite is:
     HOST_SANITIZE=1 experiments/run_elfmod_tests.sh
 
 The loader does not support SMP, asynchronous callbacks/workers, dependencies,
-arbitrary kernel symbol imports, or untrusted modules. Use `CPUS=1` for every
+arbitrary kernel symbol imports, or untrusted modules. MEMMON reports allocator
+pages and the change since its previous invocation; it does not trace every
+allocation. Each page represents 4096 bytes. Use `CPUS=1` for every
 module-enabled build and demonstration.
