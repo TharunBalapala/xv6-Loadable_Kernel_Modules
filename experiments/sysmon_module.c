@@ -1,7 +1,7 @@
 #include "module_helpers.h"
-static const struct module_api_v2 *services;
-int module_init(const struct module_api_v2 *api) {
-  if(!api || api->abi_version!=MODULE_API_V2 || api->struct_size<sizeof(*api) ||
+static const struct module_api_v4 *services;
+int module_init(const struct module_api_v4 *api) {
+  if(!api || api->abi_version!=MODULE_API_V4 || api->struct_size<sizeof(*api) ||
      (api->capabilities&(MODULE_CAP_PRINT|MODULE_CAP_SYSTEM))!=(MODULE_CAP_PRINT|MODULE_CAP_SYSTEM)) return -1;
   services=api; return services->print("sysmon: initialized");
 }

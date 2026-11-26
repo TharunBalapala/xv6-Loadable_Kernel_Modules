@@ -12,7 +12,7 @@
 #include "module.h"
 #include "defs.h"
 
-#define MODULE_SLOTS       4
+#define MODULE_SLOTS       6
 #define MODULE_FILE_MAX    (64 * 1024)
 #define MODULE_ARENA_PAGES 2048
 #define MODULE_ARENA_BASE  (PHYSTOP + PGSIZE)
@@ -53,9 +53,78 @@ static uchar module_staging[ELFMOD_MAX_IMAGE_SIZE];
 // one-page kernel stack used by system calls.
 static struct elfmod_context module_context;
 static uint64 module_section_address_table[ELFMOD_MAX_SECTIONS];
+static struct module_security_stats module_security_counters;
+static struct module_syscall_snapshot module_syscall_counters;
 extern pagetable_t kernel_pagetable;
 
 extern struct proc proc[NPROC];
+
+static void
+module_security_increment_locked(uint64 *counter)
+{
+  if (*counter != ~(uint64)0)
+    (*counter)++;
+}
+
+static void
+module_security_record(uint64 *counter)
+{
+  acquire(&module_lock);
+  module_security_increment_locked(counter);
+  release(&module_lock);
+}
+
+static void
+module_security_record_call_failure(void)
+{
+  module_security_record(&module_security_counters.failed_calls);
+}
+
+static int
+module_security_snapshot(struct module_security_stats *result)
+{
+  if (result == 0)
+    return -1;
+  acquire(&module_lock);
+  *result = module_security_counters;
+  release(&module_lock);
+  return 0;
+}
+
+void
+module_syscall_record(uint number, int failed)
+{
+  uint index = number < MODULE_SYSCALL_COUNT ? number : 0;
+
+  acquire(&module_lock);
+  module_security_increment_locked(&module_syscall_counters.counters[index].calls);
+  if (failed)
+    module_security_increment_locked(
+      &module_syscall_counters.counters[index].failures);
+  release(&module_lock);
+}
+
+void
+module_syscall_failure(uint number)
+{
+  uint index = number < MODULE_SYSCALL_COUNT ? number : 0;
+
+  acquire(&module_lock);
+  module_security_increment_locked(
+    &module_syscall_counters.counters[index].failures);
+  release(&module_lock);
+}
+
+int
+module_syscall_snapshot(struct module_syscall_snapshot *result)
+{
+  if (result == 0)
+    return -1;
+  acquire(&module_lock);
+  *result = module_syscall_counters;
+  release(&module_lock);
+  return 0;
+}
 
 static int
 module_print(const char *message)
@@ -142,17 +211,19 @@ module_test_try_call(const char *name)
 }
 #endif
 
-static const struct module_api_v2 api_v2 = {
-  .abi_version = MODULE_API_V2,
-  .struct_size = sizeof(struct module_api_v2),
+static const struct module_api_v4 api_v4 = {
+  .abi_version = MODULE_API_V4,
+  .struct_size = sizeof(struct module_api_v4),
   .capabilities = MODULE_CAP_PRINT | MODULE_CAP_SYSTEM | MODULE_CAP_PROCESSES |
-                  MODULE_CAP_LOG,
+                  MODULE_CAP_LOG | MODULE_CAP_SECURITY | MODULE_CAP_SYSCALLS,
   .print = module_print,
   .system_snapshot = module_system_snapshot,
   .process_snapshot = module_process_snapshot,
   .log_append = modulelog_append,
   .log_snapshot = modulelog_snapshot,
   .log_clear = modulelog_clear,
+  .security_snapshot = module_security_snapshot,
+  .syscall_snapshot = module_syscall_snapshot,
 #ifdef MODULE_TESTS
   .test_try_unload = module_test_try_unload,
   .test_try_call = module_test_try_call,
@@ -173,6 +244,8 @@ module_system_init(void)
   initlock(&module_lock, "modules");
   initsleeplock(&module_operation_lock, "module operation");
   modulelog_init();
+  memset(&module_security_counters, 0, sizeof(module_security_counters));
+  memset(&module_syscall_counters, 0, sizeof(module_syscall_counters));
 }
 
 static int
@@ -541,8 +614,10 @@ module_load(char *path)
   int result = -1, map_result;
   module_init_fn init_entry;
 
-  if (!module_single_hart_allowed() || module_name_from_path(path, name) < 0)
+  if (!module_single_hart_allowed() || module_name_from_path(path, name) < 0) {
+    module_security_record(&module_security_counters.failed_loads);
     return -1;
+  }
   acquiresleep(&module_operation_lock);
   slot = module_reserve(name);
   if (slot == 0) {
@@ -607,7 +682,7 @@ module_load(char *path)
   init_entry =
     (module_init_fn)(module_section_address_table[init_export.section_index] +
                      init_export.section_offset);
-  if (init_entry(&api_v2) != 0) {
+  if (init_entry(&api_v4) != 0) {
     printk("module %s: initialization failed\n", name);
     goto fail;
   }
@@ -626,6 +701,8 @@ fail:
   }
   module_forget(slot);
 done:
+  if (result < 0)
+    module_security_record(&module_security_counters.failed_loads);
   releasesleep(&module_operation_lock);
   return result;
 }
@@ -638,8 +715,10 @@ module_unload(char *requested_name)
   char name[MODULE_NAME_MAX + 1];
 
   if (!module_single_hart_allowed() ||
-      module_name_from_path(requested_name, name) < 0)
+      module_name_from_path(requested_name, name) < 0) {
+    module_security_record(&module_security_counters.failed_unloads);
     return -1;
+  }
   acquiresleep(&module_operation_lock);
   acquire(&module_lock);
   slot = module_find_locked(name);
@@ -648,6 +727,7 @@ module_unload(char *requested_name)
     uint32 active = slot ? slot->active_calls : 0;
     uint32 dependent = slot ? slot->dependent_refs : 0;
     enum module_state state = slot ? slot->state : MODULE_FREE;
+    module_security_increment_locked(&module_security_counters.failed_unloads);
     release(&module_lock);
     if (state == MODULE_FREE)
       printk("module %s: not loaded\n", name);
@@ -664,10 +744,11 @@ module_unload(char *requested_name)
   exit_entry = slot->exit;
   release(&module_lock);
 
-  // V1 has no callbacks, workers, or interrupt handlers.
+  // The current ABI has no callbacks, workers, or interrupt handlers.
   exit_entry();
   if (module_release_image(slot) < 0) {
     module_set_quarantined(slot);
+    module_security_record(&module_security_counters.failed_unloads);
     printk("module %s: unload cleanup uncertain; memory quarantined\n", name);
     releasesleep(&module_operation_lock);
     return -1;
@@ -688,12 +769,15 @@ module_call(char *requested_name, int argc, const char *const argv[])
 
   if (!module_single_hart_allowed() || argc < 0 || argc > MODULE_MAX_ARGS ||
       module_name_from_path(requested_name, name) < 0 ||
-      (argc != 0 && argv == 0))
+      (argc != 0 && argv == 0)) {
+    module_security_record_call_failure();
     return -1;
+  }
   acquire(&module_lock);
   slot = module_find_locked(name);
   if (slot == 0 || slot->state != MODULE_LIVE ||
       slot->active_calls == ~(uint32)0) {
+    module_security_increment_locked(&module_security_counters.failed_calls);
     release(&module_lock);
     printk("module %s: not live\n", name);
     return -1;
@@ -708,6 +792,8 @@ module_call(char *requested_name, int argc, const char *const argv[])
   if (slot->active_calls == 0)
     panic("module: active call underflow");
   slot->active_calls--;
+  if (result < 0)
+    module_security_increment_locked(&module_security_counters.failed_calls);
   release(&module_lock);
   return result;
 }

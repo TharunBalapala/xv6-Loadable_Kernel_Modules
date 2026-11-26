@@ -39,7 +39,7 @@ module_flags=(
 
 
 module_objects=()
-for module in sysmon procmon klogger fail; do
+for module in sysmon procmon klogger memmon secmon syscallmon fail; do
   output="$tmp_dir/$module.o"
   "$riscv_cc" "${module_flags[@]}" -fno-jump-tables -mno-relax -g0 \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \

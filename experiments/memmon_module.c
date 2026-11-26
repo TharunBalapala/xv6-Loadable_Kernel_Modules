@@ -1,13 +1,13 @@
 #include "module_helpers.h"
 
-static const struct module_api_v2 *services;
+static const struct module_api_v4 *services;
 static uint64 previous_allocated_pages;
 static int have_previous_snapshot;
 
 int
-module_init(const struct module_api_v2 *api)
+module_init(const struct module_api_v4 *api)
 {
-  if (!api || api->abi_version != MODULE_API_V2 ||
+  if (!api || api->abi_version != MODULE_API_V4 ||
       api->struct_size < sizeof(*api) ||
       (api->capabilities & (MODULE_CAP_PRINT | MODULE_CAP_SYSTEM)) !=
         (MODULE_CAP_PRINT | MODULE_CAP_SYSTEM))

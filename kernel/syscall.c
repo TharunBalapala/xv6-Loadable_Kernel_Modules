@@ -153,11 +153,24 @@ syscall(void)
 
   num = p->trapframe->a7;
   if (num > 0 && num < NELEM(syscalls) && syscalls[num]) {
+    uint64 result;
+#ifdef MODULES
+    module_syscall_record((uint)num, 0);
+#endif
+
     // Use num to lookup the system call function for num, call it,
     // and store its return value in p->trapframe->a0
-    p->trapframe->a0 = syscalls[num]();
+    result = syscalls[num]();
+    p->trapframe->a0 = result;
+#ifdef MODULES
+    if ((result >> 63) != 0)
+      module_syscall_failure((uint)num);
+#endif
   } else {
     printk("%d %s: unknown sys call %d\n", p->pid, p->name, num);
     p->trapframe->a0 = -1;
+#ifdef MODULES
+    module_syscall_record((uint)num, 1);
+#endif
   }
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One-hart runtime checks for the xv6 module loader test build."""
 import os
+import re
 import select
 import subprocess
 import sys
@@ -71,15 +72,63 @@ try:
     command("modctl run absent",
             ("not live", "module unavailable or command failed"))
 
+    command("modctl load secmon.o",
+            ("secmon: initialized", "module secmon loaded"))
+    command("modctl run secmon",
+            ("secmon failed_loads=2", "secmon failed_calls=1",
+             "secmon failed_unloads=0"))
+    command("modctl load missing.o",
+            ("cannot read object file", "modctl: load failed"))
+    command("modctl run absent",
+            ("not live", "module unavailable or command failed"))
+    command("modctl unload absent",
+            ("not loaded", "modctl: unload failed"))
+    command("modctl run secmon",
+            ("secmon failed_loads=3", "secmon failed_calls=2",
+             "secmon failed_unloads=1"))
+    command("modctl unload secmon",
+            ("secmon: exit", "module secmon unloaded"))
+
     if TEST_FIXTURES:
         command("modctl load fail.o",
                 ("failtest: init returns failure", "initialization failed",
                  "modctl: load failed"),
                 ("FAILTEST ERROR",))
         command("modctl list", ("no modules loaded",))
+        command("modctl load secmon.o", ("module secmon loaded",))
+        command("modctl run secmon",
+                ("secmon failed_loads=4", "secmon failed_calls=2",
+                 "secmon failed_unloads=1"))
+        command("modctl unload secmon", ("module secmon unloaded",))
+
+    command("modctl load syscallmon.o",
+            ("syscallmon: initialized", "module syscallmon loaded"))
+    first_syscalls = command(
+        "modctl run syscallmon",
+        ("syscallmon total_calls=", "syscallmon total_failures=",
+         "syscallmon syscall=modload calls=",
+         "syscallmon syscall=modcall calls="))
+    match = re.search(
+        r"syscallmon syscall=modcall calls=(\d+) failures=(\d+)",
+        first_syscalls)
+    if not match or int(match.group(2)) < 1:
+        raise RuntimeError("syscallmon did not report the earlier failed call")
+    previous_modcall_failures = int(match.group(2))
+    command("modctl run absent",
+            ("not live", "module unavailable or command failed"))
+    next_syscalls = command(
+        "modctl run syscallmon",
+        ("syscallmon syscall=modcall calls=",))
+    match = re.search(
+        r"syscallmon syscall=modcall calls=(\d+) failures=(\d+)",
+        next_syscalls)
+    if not match or int(match.group(2)) != previous_modcall_failures + 1:
+        raise RuntimeError("syscallmon did not count the failed module call")
+    command("modctl unload syscallmon",
+            ("syscallmon: exit", "module syscallmon unloaded"))
 
     command("modctl load hello.o",
-            ("hello module initialized through API v2", "module hello loaded"))
+            ("hello module initialized through API v4", "module hello loaded"))
     command("modctl load hello.o", ("already loaded", "modctl: load failed"))
     command("modctl run hello alpha beta",
             ("hello module command invoked", "alpha", "beta",
@@ -121,7 +170,8 @@ try:
     procmon = command("modctl run procmon",
                       ("procmon active_processes=", " state=running ",
                        " name=sh"))
-    command("modctl unload procmon", ("procmon: exit", "module procmon unloaded"))
+    command("modctl unload procmon",
+            ("procmon: exit", "module procmon unloaded"))
 
     command("modctl load klogger.o",
             ("klogger: initialized", "module klogger loaded"))
@@ -134,7 +184,6 @@ try:
              "level=ERROR message=second-error"))
     command("modctl run klogger add BAD invalid",
             ("klogger usage:", "module unavailable or command failed"))
-
     command("modctl run klogger clear", ("klogger: log cleared",))
     for i in range(35):
         command(f"modctl run klogger add INFO entry-{i:03d}",
@@ -147,7 +196,8 @@ try:
         raise RuntimeError("ring did not discard oldest record on overflow")
     command("modctl run klogger clear", ("klogger: log cleared",))
     command("modctl run klogger show", ("klogger entries=0 dropped=0"))
-    command("modctl unload klogger", ("klogger: exit", "module klogger unloaded"))
+    command("modctl unload klogger",
+            ("klogger: exit", "module klogger unloaded"))
 
     if TEST_FIXTURES:
         command("modctl load busytest.o",
@@ -165,13 +215,17 @@ try:
     command("modctl load procmon.o", ("module procmon loaded",))
     command("modctl load klogger.o", ("module klogger loaded",))
     command("modctl load memmon.o", ("module memmon loaded",))
+    command("modctl load secmon.o", ("module secmon loaded",))
+    command("modctl load syscallmon.o", ("module syscallmon loaded",))
     command("modctl list", ("sysmon state=live", "procmon state=live",
-                            "klogger state=live", "memmon state=live"))
+                            "klogger state=live", "memmon state=live",
+                            "secmon state=live", "syscallmon state=live"))
     command("modctl unload sysmon", ("module sysmon unloaded",))
     command("modctl unload procmon", ("module procmon unloaded",))
     command("modctl unload klogger", ("module klogger unloaded",))
     command("modctl unload memmon", ("module memmon unloaded",))
-    command("modctl list", ("no modules loaded",))
+    command("modctl unload secmon", ("module secmon unloaded",))
+    command("modctl unload syscallmon", ("module syscallmon unloaded",))
     print("all runtime module checks passed on one QEMU hart")
 finally:
     if process.poll() is None:

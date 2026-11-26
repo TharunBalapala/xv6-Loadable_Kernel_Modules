@@ -1,11 +1,13 @@
 #ifndef MODULE_H
 #define MODULE_H
 #include "types.h"
-#define MODULE_API_V2           2
+#define MODULE_API_V4           4
 #define MODULE_CAP_PRINT        (1UL << 0)
 #define MODULE_CAP_SYSTEM       (1UL << 1)
 #define MODULE_CAP_PROCESSES    (1UL << 2)
 #define MODULE_CAP_LOG          (1UL << 3)
+#define MODULE_CAP_SECURITY     (1UL << 4)
+#define MODULE_CAP_SYSCALLS     (1UL << 5)
 #define MODULE_NAME_MAX         15
 #define MODULE_MAX_ARGS         6
 #define MODULE_ARG_MAX          64
@@ -14,6 +16,7 @@
 #define MODULE_PROC_STATE_COUNT 6
 #define MODULE_LOG_CAPACITY     32
 #define MODULE_LOG_MESSAGE_MAX  64
+#define MODULE_SYSCALL_COUNT    27
 
 enum module_proc_state {
   MODULE_PROC_UNUSED = 0,
@@ -58,7 +61,22 @@ struct module_log_snapshot {
   struct module_log_record records[MODULE_LOG_CAPACITY];
 };
 
-struct module_api_v2 {
+struct module_security_stats {
+  uint64 failed_loads;
+  uint64 failed_calls;
+  uint64 failed_unloads;
+};
+
+struct module_syscall_counter {
+  uint64 calls;
+  uint64 failures;
+};
+
+struct module_syscall_snapshot {
+  struct module_syscall_counter counters[MODULE_SYSCALL_COUNT];
+};
+
+struct module_api_v4 {
   uint32 abi_version;
   uint32 struct_size;
   uint64 capabilities;
@@ -69,13 +87,15 @@ struct module_api_v2 {
   int (*log_append)(uint32 level, const char *message);
   int (*log_snapshot)(struct module_log_snapshot *result);
   int (*log_clear)(void);
+  int (*security_snapshot)(struct module_security_stats *result);
+  int (*syscall_snapshot)(struct module_syscall_snapshot *result);
 #ifdef MODULE_TESTS
   /* Test-only lifecycle probes; absent from normal kernel builds. */
   int (*test_try_unload)(const char *name);
   int (*test_try_call)(const char *name);
 #endif
 };
-typedef int (*module_init_fn)(const struct module_api_v2 *api);
+typedef int (*module_init_fn)(const struct module_api_v4 *api);
 typedef int (*module_command_fn)(int argc, const char *const argv[]);
 typedef void (*module_exit_fn)(void);
 #endif

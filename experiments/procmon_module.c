@@ -1,6 +1,6 @@
 #include "kernel/param.h"
 #include "module_helpers.h"
-static const struct module_api_v2 *services;
+static const struct module_api_v4 *services;
 static struct module_process_info processes[NPROC];
 static const char *state_name(uint s) {
   if(s==MODULE_PROC_USED)return "used";
@@ -10,8 +10,8 @@ static const char *state_name(uint s) {
   if(s==MODULE_PROC_ZOMBIE)return "zombie";
   return "unknown";
 }
-int module_init(const struct module_api_v2 *api) {
-  if(!api || api->abi_version!=MODULE_API_V2 || api->struct_size<sizeof(*api) ||
+int module_init(const struct module_api_v4 *api) {
+  if(!api || api->abi_version!=MODULE_API_V4 || api->struct_size<sizeof(*api) ||
      (api->capabilities&(MODULE_CAP_PRINT|MODULE_CAP_PROCESSES))!=(MODULE_CAP_PRINT|MODULE_CAP_PROCESSES))return -1;
   services=api; return services->print("procmon: initialized");
 }

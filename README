@@ -66,6 +66,8 @@ Implemented modules:
 | procmon | Process names, PIDs, and current process states |
 | klogger | A bounded kernel event log with INFO, WARN, and ERROR entries |
 | memmon | Total, allocated, and free allocator pages, plus change since the previous run |
+| secmon | Counts failed module loads, failed command calls, and failed unloads |
+| syscallmon | Counts calls and failures by syscall, including module operations |
 
 MEMMON samples allocator statistics when its command runs. Its page-change
 value compares successive command snapshots; it is not a per-allocation trace.
@@ -81,7 +83,7 @@ make -B MODULES=1 CPUS=1 kernel/kernel fs.img
 make MODULES=1 CPUS=1 qemu
 ```
 
-At the xv6 shell, load and exercise all five modules:
+At the xv6 shell, load and exercise the implemented modules:
 
 ```text
 modctl load hello.o
@@ -113,12 +115,29 @@ modctl unload sysmon
 modctl unload procmon
 modctl unload klogger
 modctl unload memmon
+
+modctl load secmon.o
+modctl load missing.o
+modctl run absent
+modctl unload absent
+modctl run secmon
+modctl unload secmon
+
+modctl load syscallmon.o
+modctl run syscallmon
+modctl run absent
+modctl run syscallmon
+modctl unload syscallmon
 modctl list
 ```
 
 The first MEMMON run records a baseline. Loading and then unloading hello
 between later MEMMON runs demonstrates an increase and decrease in allocated
-pages. Each module is unloaded before leaving xv6.
+pages. The SECMON example deliberately tries a missing module, an absent command
+target, and an absent unload target, then displays the failure counters. These
+counters are basic diagnostics, not a tamper-proof security audit log.
+SYSCALLMON counts calls at dispatch entry and records failures after a syscall
+returns an error. Each module is unloaded before leaving xv6.
 
 For the complete one-hart integration test, including failed initialization
 and busy-unload fixtures, exit QEMU and run these commands in the project

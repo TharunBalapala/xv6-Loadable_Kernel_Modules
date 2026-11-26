@@ -181,7 +181,7 @@ UPROGS=\
 MODULE_OBJECTS =
 ifeq ($(MODULES),1)
 UPROGS += $U/_modctl
-MODULE_OBJECTS += hello.o sysmon.o procmon.o klogger.o memmon.o
+MODULE_OBJECTS += hello.o sysmon.o procmon.o klogger.o memmon.o secmon.o syscallmon.o
 ifeq ($(MODULE_TESTS),1)
 MODULE_OBJECTS += fail.o busytest.o
 endif
@@ -206,6 +206,12 @@ klogger.o: experiments/klogger_module.c kernel/module.h experiments/module_helpe
 memmon.o: experiments/memmon_module.c kernel/module.h experiments/module_helpers.h
 	$(CC) $(FEATURE_MODULE_CFLAGS) -c -o $@ $<
 
+secmon.o: experiments/secmon_module.c kernel/module.h experiments/module_helpers.h
+	$(CC) $(FEATURE_MODULE_CFLAGS) -c -o $@ $<
+
+syscallmon.o: experiments/syscallmon_module.c kernel/module.h kernel/syscall.h experiments/module_helpers.h
+	$(CC) $(FEATURE_MODULE_CFLAGS) -c -o $@ $<
+
 fail.o: experiments/fail_module.c kernel/module.h
 	$(CC) $(FEATURE_MODULE_CFLAGS) -c -o $@ $<
 
@@ -220,8 +226,8 @@ fs.img: mkfs/mkfs README $(UPROGS) $(MODULE_OBJECTS)
 clean: 
 	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
 	*/*.o */*.d */*.asm */*.sym \
-	hello.o sysmon.o procmon.o klogger.o memmon.o fail.o busytest.o \
-	hello.d sysmon.d procmon.d klogger.d memmon.d fail.d busytest.d \
+	hello.o sysmon.o procmon.o klogger.o memmon.o secmon.o syscallmon.o fail.o busytest.o \
+	hello.d sysmon.d procmon.d klogger.d memmon.d secmon.d syscallmon.d fail.d busytest.d \
 	$K/kernel fs.img \
 	mkfs/mkfs .gdbinit \
         $U/usys.S \

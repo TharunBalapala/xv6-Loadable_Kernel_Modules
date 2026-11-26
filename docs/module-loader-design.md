@@ -8,11 +8,18 @@ state at the time of each earlier phase.
 
 - Runtime loading, initialization, command dispatch, listing, and restricted
   unloading are implemented for the strict ELF64 RISC-V ET_REL subset. The
-  versioned interface in current source is `module_api_v2`; `hello`,
-  `sysmon`, `procmon`, `klogger`, and `memmon` are separate filesystem
-  objects. MEMMON reports total, allocated, and free allocator pages and the
-  allocated-page delta from its prior invocation through the existing system
-  snapshot API; it does not instrument individual allocations. MEMMON reports total, allocated, and free allocator pages and the allocated-page delta from its prior invocation through the existing system snapshot API; it does not instrument individual allocations.
+  current versioned interface is module_api_v4; hello, sysmon, procmon,
+  klogger, memmon, secmon, and syscallmon are separate filesystem objects.
+- MEMMON reports total, allocated, and free allocator pages and the
+  allocated-page delta between command snapshots through the system API. It
+  does not instrument individual allocations.
+- SECMON reads saturating counters for failed module loads, failed module calls,
+  and failed unloads through the versioned API. These counters are diagnostic;
+  they are neither persistent nor tamper-proof.
+- SYSCALLMON reports per-syscall calls and failures from the central syscall
+  dispatcher. Calls are counted at dispatch entry, so the snapshot request
+  counts itself; failures are recorded after a returning syscall reports an
+  error. Non-returning calls such as exit are still counted.
 - Modules require `MODULES=1` and one hart. Secondary harts are parked in
   M-mode in that build. No SMP module execution or remote fence/shootdown is
   supported. Module code is privileged and is not sandboxed.

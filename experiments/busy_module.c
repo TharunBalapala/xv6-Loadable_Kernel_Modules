@@ -1,7 +1,7 @@
 #include "kernel/module.h"
-static const struct module_api_v2 *services;
-int module_init(const struct module_api_v2 *api) {
-  if(!api||api->abi_version!=MODULE_API_V2||api->struct_size<sizeof(*api)||!api->test_try_unload||!api->test_try_call)return -1;
+static const struct module_api_v4 *services;
+int module_init(const struct module_api_v4 *api) {
+  if(!api||api->abi_version!=MODULE_API_V4||api->struct_size<sizeof(*api)||!api->test_try_unload||!api->test_try_call)return -1;
   services=api;return services->print("busytest: initialized");
 }
 int module_command(int argc,const char *const argv[]) {

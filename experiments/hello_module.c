@@ -1,16 +1,16 @@
 #include "kernel/module.h"
 
-static const struct module_api_v2 *module_api;
+static const struct module_api_v4 *module_api;
 
 int
-module_init(const struct module_api_v2 *api)
+module_init(const struct module_api_v4 *api)
 {
-  if (api == 0 || api->abi_version != MODULE_API_V2 ||
+  if (api == 0 || api->abi_version != MODULE_API_V4 ||
       api->struct_size < sizeof(*api) ||
       (api->capabilities & MODULE_CAP_PRINT) == 0 || api->print == 0)
     return -1;
   module_api = api;
-  module_api->print("hello module initialized through API v2");
+  module_api->print("hello module initialized through API v4");
   return 0;
 }
 
