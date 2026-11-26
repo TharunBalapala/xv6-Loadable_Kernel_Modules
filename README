@@ -51,52 +51,91 @@ search path, you can run "make qemu".
 LOADABLE KERNEL MODULE DEMO
 ============================
 
-This xv6 project includes a restricted runtime ELF64 RISC-V ET_REL loader and
-the `hello`, `sysmon`, `procmon`, `klogger`, and `memmon` modules. Module
-execution is supported only with one QEMU hart. Modules execute as privileged
-kernel code;
-they are not sandboxed.
+This project has a restricted runtime ELF64 RISC-V ET_REL loader and five
+loadable modules. Module objects are separate files included in fs.img; they
+are not linked into kernel/kernel. Modules execute as privileged kernel code,
+so load only trusted project modules. Module operation is supported only with
+one QEMU hart (CPUS=1).
 
-Build and boot the production module configuration:
+Implemented modules:
 
-    make -B MODULES=1 CPUS=1 kernel/kernel fs.img
-    make MODULES=1 CPUS=1 qemu
+| Module | What it demonstrates |
+| --- | --- |
+| hello | Module initialization, command invocation, arguments, and exit |
+| sysmon | System uptime, total/free allocator pages, active processes, and process slots |
+| procmon | Process names, PIDs, and current process states |
+| klogger | A bounded kernel event log with INFO, WARN, and ERROR entries |
+| memmon | Total, allocated, and free allocator pages, plus change since the previous run |
 
-At the xv6 shell, try:
+MEMMON samples allocator statistics when its command runs. Its page-change
+value compares successive command snapshots; it is not a per-allocation trace.
+Each page is 4096 bytes.
 
-    modctl load sysmon.o
-    modctl run sysmon
-    modctl load memmon.o
-    modctl run memmon
-    modctl load procmon.o
-    modctl run procmon
-    modctl load klogger.o
-    modctl run klogger add WARN example-entry
-    modctl run klogger show
-    modctl run klogger clear
-    modctl list
-    modctl unload sysmon
-    modctl unload procmon
-    modctl unload klogger
-    modctl unload memmon
+Use modctl load object.o, modctl run module [args...], modctl list, and
+modctl unload module to manage modules from the xv6 shell.
 
-The module objects are separate files installed in `fs.img`; they are not
-linked into `kernel/kernel`. `modctl` supports `load file.o`, `run name
-[args...]`, `list`, and `unload name`.
+Build and boot the production module configuration from the project directory:
 
-To run the one-hart integration suite, build its test-only lifecycle fixtures
-and run the harness:
+```sh
+make -B MODULES=1 CPUS=1 kernel/kernel fs.img
+make MODULES=1 CPUS=1 qemu
+```
 
-    make -B MODULES=1 MODULE_TESTS=1 CPUS=1 kernel/kernel fs.img
-    python3 experiments/run_module_qemu_tests.py
+At the xv6 shell, load and exercise all five modules:
 
-The host ELF validation suite is:
+```text
+modctl load hello.o
+modctl run hello alpha beta
+modctl unload hello
 
-    experiments/run_elfmod_tests.sh
-    HOST_SANITIZE=1 experiments/run_elfmod_tests.sh
+modctl load sysmon.o
+modctl run sysmon
 
-The loader does not support SMP, asynchronous callbacks/workers, dependencies,
-arbitrary kernel symbol imports, or untrusted modules. MEMMON reports allocator
-pages and the change since its previous invocation; it does not trace every
-allocation. Each page represents 4096 bytes. Use `CPUS=1` for every
-module-enabled build and demonstration.
+modctl load procmon.o
+modctl run procmon
+
+modctl load klogger.o
+modctl run klogger add WARN example-entry
+modctl run klogger add INFO second-entry
+modctl run klogger show
+modctl run klogger clear
+modctl run klogger show
+
+modctl load memmon.o
+modctl run memmon
+modctl load hello.o
+modctl run memmon
+modctl unload hello
+modctl run memmon
+
+modctl list
+modctl unload sysmon
+modctl unload procmon
+modctl unload klogger
+modctl unload memmon
+modctl list
+```
+
+The first MEMMON run records a baseline. Loading and then unloading hello
+between later MEMMON runs demonstrates an increase and decrease in allocated
+pages. Each module is unloaded before leaving xv6.
+
+For the complete one-hart integration test, including failed initialization
+and busy-unload fixtures, exit QEMU and run these commands in the project
+directory:
+
+```sh
+make -B MODULES=1 MODULE_TESTS=1 CPUS=1 kernel/kernel fs.img
+python3 experiments/run_module_qemu_tests.py
+```
+
+Run the host-side ELF parser and relocation tests with:
+
+```sh
+experiments/run_elfmod_tests.sh
+HOST_SANITIZE=1 experiments/run_elfmod_tests.sh
+```
+
+The loader does not support SMP execution, asynchronous callbacks or workers,
+module dependencies, arbitrary kernel symbol imports, or untrusted modules.
+Use CPUS=1 for every module-enabled build and demonstration.
