@@ -97,7 +97,8 @@ module_syscall_record(uint number, int failed)
   uint index = number < MODULE_SYSCALL_COUNT ? number : 0;
 
   acquire(&module_lock);
-  module_security_increment_locked(&module_syscall_counters.counters[index].calls);
+  module_security_increment_locked(
+    &module_syscall_counters.counters[index].calls);
   if (failed)
     module_security_increment_locked(
       &module_syscall_counters.counters[index].failures);
